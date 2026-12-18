@@ -2,182 +2,305 @@
 
 # SafeStep AI
 
-### 学校階段の逆走検知・音声注意喚起システム
+### Wrong-way stair traffic detection and audible warning
 
-**カメラ映像から通過方向を推定し、逆走イベントを検知・記録する卒業制作プロトタイプ**
+**Raspberry Pi + Ultralytics YOLO + PHP dashboard**
 
-[English](README.en.md) · [研究概要](#研究概要) · [システム構成](#システム構成) · [セットアップ](#セットアップ)
+An experimental prototype that detects stairway crossings, warns locally for wrong-way movement, and records event metadata.
+
+[![License](https://img.shields.io/github/license/txk1-dev/safestep?style=for-the-badge&label=LICENSE&color=2563EB)](LICENSE)
+[![Last commit](https://img.shields.io/github/last-commit/txk1-dev/safestep/main?style=for-the-badge&label=UPDATED&color=0F766E)](https://github.com/txk1-dev/safestep/commits/main)
+[![Open issues](https://img.shields.io/github/issues/txk1-dev/safestep?style=for-the-badge&label=ISSUES&color=EA580C)](https://github.com/txk1-dev/safestep/issues)
+
+[**Get started**](#installation) · [**Architecture**](#system-architecture) · [**Configuration**](#configuration) · [日本語](README.ja.md)
 
 </div>
 
+<table>
+  <tr>
+    <td align="center"><b>Detect</b><br/>YOLO tracking</td>
+    <td align="center"><b>Decide</b><br/>Virtual-line direction</td>
+    <td align="center"><b>Warn</b><br/>Local audio</td>
+    <td align="center"><b>Record</b><br/>Queue + MariaDB</td>
+  </tr>
+</table>
+
+> [!WARNING]
+> **Experimental project — not a certified safety system.** Detection accuracy and safety are not guaranteed. Do not use SafeStep AI as a replacement for safety equipment, signage, or staff supervision.
+
 ---
 
-## プロジェクト概要
+<a name="contents"></a>
 
-SafeStep AI は、学校階段での通行方向をカメラ映像から判定し、設定された通常方向と逆向きの通過を検知した際に音声で注意を促す試作システムです。検知端末で人物を検出・追跡し、通過イベントを別端末の Web ダッシュボードへ送信します。
+## Navigation
 
-> **開発中の研究・制作プロトタイプです。** 検知精度や安全性を保証するものではなく、施設の安全設備・掲示・人員による管理の代替として使用しないでください。
+| Start here | Understand the system | Deploy and operate |
+| :--- | :--- | :--- |
+| [Overview](#overview) · [Features](#features) | [Architecture](#system-architecture) · [Tech stack](#tech-stack) | [Installation](#installation) · [Usage](#usage) |
+| [Screenshots and demo](#screenshots-and-demo) · [Project structure](#project-structure) | [Configuration](#configuration) · [Evaluation](#evaluation-and-limitations) | [Privacy](#privacy-and-operations) · [Licenses](#license-and-third-party-licenses) · [Credits](#credits-and-project-documents) |
 
-## 研究概要
+<a name="overview"></a>
 
-| 項目 | 内容 |
-| --- | --- |
-| 背景 | 階段に一方向通行のルールがある環境では、逆方向の通行に気づきやすくする方法が課題になります。 |
-| 目的 | 人物の通過方向を推定し、逆走時の音声注意喚起とイベント記録を行うシステムを試作すること。 |
-| アプローチ | Raspberry Pi 上で Ultralytics YOLO の人物検出・追跡を実行し、仮想ラインの通過方向を判定します。 |
-| 出力 | 検知端末での音声再生と、Web ダッシュボードで閲覧できるイベント情報です。映像そのものはイベント API に送信しません。 |
-| 評価状況 | README に検証済みの精度・速度等の数値結果は掲載していません。実機・設置条件を定めた評価が必要です。 |
+## Overview
 
-## システム構成
+SafeStep AI explores how to make movement against a designated stairway direction more noticeable. A Raspberry Pi detects and tracks people crossing a virtual line, plays a local audio warning for a crossing against the configured direction, and sends event metadata to a separate web dashboard.
+
+| Area | Behavior |
+| :--- | :--- |
+| **Detection** | Ultralytics YOLO detects and tracks people; a virtual line is used to infer crossing direction. |
+| **Warning** | A local audio player plays an alert when the crossing is classified as wrong-way. |
+| **Event recording** | The client sends event metadata to a PHP API, which stores it in MariaDB. Video frames are not sent to the event API. |
+| **Evaluation** | This repository does not report verified accuracy or performance measurements. Real installation conditions must be tested. |
+
+<a name="screenshots-and-demo"></a>
+
+## Screenshots and Demo
+
+No application screenshots or demo recordings are currently included in the repository. The system architecture is shown below; a source diagram is also available at [`docs/class_diagram.png`](docs/class_diagram.png).
+
+<a name="features"></a>
+
+## Features
+
+<table>
+  <tr>
+    <td width="33%" valign="top">
+      <b>🎯 Direction detection</b><br/>
+      Track people with Ultralytics YOLO and infer <code>UP</code> or <code>DOWN</code> crossings from a virtual line.
+    </td>
+    <td width="33%" valign="top">
+      <b>🔊 Local warning</b><br/>
+      Compare each crossing with the configured normal direction and play audio for wrong-way events.
+    </td>
+    <td width="33%" valign="top">
+      <b>📦 Reliable delivery</b><br/>
+      Queue event metadata on the detection device and retry delivery when the dashboard is unavailable.
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <b>📊 Event dashboard</b><br/>
+      Review total and per-device counts, reverse-event rates, recent events, and hourly summaries.
+    </td>
+    <td valign="top">
+      <b>🛠️ Optional device management</b><br/>
+      Register devices and monitor heartbeat status when a device token is configured.
+    </td>
+    <td valign="top">
+      <b>📅 Usage reports</b><br/>
+      Filter reports by device, time of day, and date range.
+    </td>
+  </tr>
+</table>
+
+### Detection and event flow
 
 ```mermaid
 flowchart LR
-    subgraph EDGE[検知端末 / Raspberry Pi]
-        CAM[カメラ] --> DET[YOLO 人物検出・追跡]
-        DET --> DIR[仮想ライン通過方向の判定]
-        DIR -->|逆走| TRIGGER[アラームトリガー]
-        TRIGGER --> PLAYER[音声プレイヤー / aplay]
-        DIR --> CLIENT[イベント送信クライアント]
-    end
-
-    CLIENT -->|HTTP POST / JSON / APIキー| API[イベント API]
-
-    subgraph SERVER[ダッシュボード端末 / Docker Compose]
-        API --> DB[(MariaDB events)]
-        DB --> WEB[PHP / Apache ダッシュボード]
-        WEB --> ADMIN[ログイン済み管理者]
-    end
+    A["Camera frame"] --> B["YOLO detect + track"]
+    B --> C["Virtual-line position"]
+    C --> D{"Side changed?"}
+    D -->|Yes| E["UP / DOWN crossing"]
+    E --> F{"Opposite to normal?"}
+    F -->|Yes| G["Trigger local audio"]
+    E --> H["Queue event metadata"]
+    H --> I["PHP API"]
+    I --> J[("MariaDB")]
+    F -->|No| H
 ```
 
-検知処理とダッシュボード／データベースは分離して動作できます。Web 側は Docker Compose で PHP / Apache と MariaDB を起動します。
+1. The detection process captures camera frames and tracks people.
+2. The center Y coordinate of each bounding box is compared with `LINE_Y` and `MARGIN` to determine which side of the virtual line the track occupies.
+3. A change of side creates an `UP` or `DOWN` crossing event.
+4. A crossing opposite to `NORMAL_DIRECTION` triggers local audio playback.
+5. The client queues the device name, detection time, track ID, direction, and reverse flag.
+6. The API validates the event and writes it to MariaDB.
+7. An authenticated user reviews events and reports in the dashboard.
 
-## 検知・記録の流れ
+<a name="system-architecture"></a>
 
-1. 検知端末がカメラ映像から人物を検出し、トラッキングします。
-2. バウンディングボックス中心の Y 座標と仮想ライン設定を使って、ラインの上側／下側を判定します。
-3. 同じ追跡 ID の位置がラインをまたいだ場合、通過方向（`UP` / `DOWN`）を決定します。
-4. 通常方向と異なる場合は逆走イベントを生成し、音声再生のトリガーを発行します。
-5. 端末名、検知時刻、追跡 ID、方向、逆走フラグをイベント API へ送信します。
-6. API が入力を検証し、イベントを MariaDB の `events` テーブルに保存します。
-7. ログイン済み管理者がダッシュボードでイベントと集計を確認します。
+## System Architecture
 
-### 現行実装の設定と制約
+```mermaid
+flowchart LR
+    subgraph EDGE["Detection device / Raspberry Pi"]
+        CAM["Camera"] --> YOLO["Ultralytics YOLO<br/>Detection and tracking"]
+        YOLO --> LINE["Virtual-line crossing"]
+        LINE -->|Wrong-way| TRIGGER["Local trigger file"]
+        TRIGGER --> PLAYER["Host audio player / aplay"]
+        PLAYER --> SPEAKER["Speaker"]
+        LINE --> CLIENT["Event client"]
+        CLIENT --> QUEUE["Local event queue"]
+        AGENT["Optional device agent"]
+    end
 
-- 検知処理は [`pi/safestep_run.py`](pi/safestep_run.py)、イベント送信は [`pi/safestep_client.py`](pi/safestep_client.py) にあります。
-- モデルパスは `/workspace/yolo26n_ncnn_model`、方向判定の初期値は `LINE_Y=240`、`MARGIN=20`、`NORMAL_DIRECTION="DOWN"` です。設置環境に合わせて調整する必要があります。
-- 逆走カウントの初期設定は30秒間に1件でアラームトリガーを発行する値です。音声プレイヤー [`pi/alarm_player.py`](pi/alarm_player.py) は [`alert.wav`](pi/warning_audio/alert.wav) を再生し、再生中の追加トリガーをまとめます。
-- トラッキングは Ultralytics YOLO の `model.track(..., persist=True)` を使用しています。独立した SORT 実装ではありません。
-- イベントは検知した時刻を付けて、まず端末のキューファイル（プロジェクトフォルダの `events_queue.jsonl`）に保存し、バックグラウンドで送信します。ダッシュボードに接続できない間は 5〜60 秒間隔で再試行し、復旧後に検知時刻のまま登録されます。再起動後も残りが送信されます。起動時にダッシュボードへ接続できなくても、検知と警報は起動します（警告を表示するだけです）。
-- キューの上限は 5,000 件で、超えると古いものから破棄します。サーバーが形式不正（HTTP 400/422）と返したイベントは破棄し、認証エラーなどは保持して再試行します。イベントには一意のIDがないため、サーバーに登録された直後に応答が失われた場合は、まれに同じイベントが二重登録される可能性があります。端末の故障やストレージ破損による欠落は防げません。
-- **検知は稼働時間帯のみ動作します。** `safestep_run.py` の `ACTIVE_START`/`ACTIVE_END`（初期値 12:45〜13:15、日本時間）の間だけカメラを使い、それ以外の時間は待機します。時刻は実行環境のローカル時刻で判定するため、[`pi/start_safestep.sh`](pi/start_safestep.sh) は検知コンテナに `TZ=Asia/Tokyo` を渡します。
-- 音声出力デバイスの初期値は USB スピーカー（`plughw:CARD=UACDemoV10,DEV=0`）です。変更する場合は環境変数 `SAFESTEP_AUDIO_DEVICE` を指定します（`aplay -L` で確認）。`aplay` が異常終了した場合は `alarm_player.log` に警告が出ます。
-- ダッシュボードのログインは、同じ接続元IPから5回続けて失敗すると15分間ロックされます（成功するとリセット。解除方法は [`host/README.md`](host/README.md) を参照）。
-- 検知セッションがカメラ切断などで失敗した場合、稼働時間帯の間は 5〜60 秒の間隔で自動的に再試行します。
-- 検知コンテナのイメージは、動作確認済みのダイジェスト（`ultralytics/ultralytics@sha256:167ae810552a4b337164863df0b0181ae611b3b256328e0b26de23bf024e9cdb`）で固定しています。更新や別のイメージを使う場合は、起動前に環境変数 `SAFESTEP_IMAGE` を指定します。ダイジェストは `docker image inspect <イメージ> --format '{{index .RepoDigests 0}}'` で確認できます。
+    subgraph SERVER["Dashboard / Docker Compose"]
+        WEB["PHP / Apache<br/>Event, device, and dashboard APIs"]
+        WEB --> DB[("MariaDB")]
+        BROWSER["Authenticated browser"] --> WEB
+    end
 
-## ダッシュボード
-
-ログイン後、現行の Web アプリでは次の情報を確認できます。
-
-- イベント総数、逆走件数、逆走率
-- 端末ごとのイベント数、逆走数、最終イベント時刻
-- 最新イベント（最大50件）
-- 直近24時間の時間別集計
-- 画面の5秒ごとの自動更新
-
-加えて、次の画面があります（実装は `host/host/` 以下）。
-
-- 端末管理（`admin.php`）：端末の登録とトークン発行・再発行、端末の稼働状態（heartbeat による死活監視）、音声アナウンスの ON/OFF 設定。音声を OFF にしても検知・イベント記録は続きます。
-- 利用状況レポート（`report.php`）：期間・時間幅を指定した端末別・時間帯別・日別の集計。
-
-端末管理・レポートの API は共通処理 `host/host/lib/bootstrap.php` を読み込みます。テーブル定義は [`docs/database-design.md`](docs/database-design.md) を参照してください。
-
-集計値はイベントレコードから取得時に計算し、独立した統計テーブルには保存しません。
-
-## 使用技術
-
-| 領域 | 技術・機材 |
-| --- | --- |
-| 検知端末 | Raspberry Pi 5、Raspberry Pi OS 64-bit / ARM64 |
-| 映像・音声 | USB / Web カメラ、スピーカー、`aplay` |
-| 検知・追跡 | Python、Ultralytics YOLO、OpenCV（カメラ入力） |
-| Web アプリ | PHP 8.3、Apache |
-| データベース | MariaDB 11.4 |
-| 配備 | Docker Engine、Docker Compose plugin |
-
-## リポジトリ構成
-
-```text
-.
-├── docs/                         # 要求・設計文書、システム構成図
-├── host/                         # Webアプリ/API、Compose、DB初期化SQL
-│   └── README.md                 # ダッシュボードの構築・運用手順
-├── pi/                           # 検知・イベント送信・音声関連スクリプト
-├── CONTRIBUTING.md               # 開発ルール
-├── LICENSE
-├── README.md                     # 日本語
-└── README.en.md                  # English
+    QUEUE -->|HTTP POST / JSON / API key| WEB
+    AGENT -->|Heartbeat| WEB
+    WEB -->|Settings response| AGENT
 ```
 
-## セットアップ
+The detection device and dashboard can run on separate devices. The event client sends metadata, not video. The optional device agent sends heartbeat and retrieves settings when a device token is configured; detection does not depend on that agent. Web and database services run as separate Docker Compose services.
 
-### 1. ダッシュボード端末
+<a name="tech-stack"></a>
 
-Raspberry Pi OS 64-bit / ARM64、Docker Engine、Docker Compose plugin を用意してください。認証情報の作成、`private/config.php`、DB 移行・バックアップを含む詳細手順は [`host/README.md`](host/README.md) を参照してください。
+## Tech Stack
+
+<p align="center">
+  <img src="https://skillicons.dev/icons?i=python,php,docker,linux" alt="Python, PHP, Docker, and Linux" />
+</p>
+
+| Area | Technology |
+| :--- | :--- |
+| **Detection device** | Raspberry Pi 5, Raspberry Pi OS 64-bit / ARM64 |
+| **Detection** | Python, Ultralytics YOLO; OpenCV is used by the camera test utility |
+| **Audio** | `aplay` and a host-side Python player |
+| **Web application** | PHP 8.3, Apache, PDO MySQL |
+| **Dashboard charts** | Chart.js 4.4.8, loaded from jsDelivr |
+| **Database** | MariaDB 11.4 |
+| **Deployment** | Docker Engine and Docker Compose |
+
+The model files use the NCNN format, so the AI runtime needs the `ncnn` package to load them through Ultralytics. The separate `model_ncnn.py` helper also imports NCNN and PyTorch but is not the default entry point. On pi-2, the locally built `safestep-ai-ncnn:1.0.20261020` image was verified to import NCNN and initialize the model; camera inference still needs to be checked during the active window. PHP dependencies are not managed with Composer. See [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md) for package versions and license evidence.
+
+<a name="installation"></a>
+
+## Installation
+
+### 1 · Dashboard device
+
+Prepare Raspberry Pi OS 64-bit / ARM64, Docker Engine, and the Docker Compose plugin. The detailed configuration, database migration, backup, and recovery instructions are in [`host/README.md`](host/README.md).
 
 ```bash
 cd host
 cp .env.example .env
-# .env の認証情報・APIキーを必ず置き換える
-# private/config.php を用意（host/README.md を参照）
+# Replace the placeholder credentials and API key in .env.
+# Create private/config.php as described in host/README.md.
 docker compose up -d --build
 ```
 
-起動後、`http://<ダッシュボード端末のIPアドレス>:8080/` を開きます。`.env` や認証情報を Git に登録しないでください。
+Set separate strong values for `DB_PASSWORD` and `DB_ROOT_PASSWORD`, set an `APP_USERNAME` and password hash, and configure `API_KEY`. Do not commit `.env` or credentials. After startup, open `http://<dashboard-device-IP>:8080/`.
 
-### 2. 検知端末
+### 2 · Detection device
 
-`pi/` の検知スクリプトと必要な YOLO モデルを検知用 Raspberry Pi に配置します。[`pi/start_safestep.sh`](pi/start_safestep.sh) のダッシュボード接続先を環境に合わせて設定し、カメラ、音声出力、API キーを確認してください。起動時に期待される配置・モデルパスも確認し、`LINE_Y`、`MARGIN`、`NORMAL_DIRECTION` を実際のカメラ画角に合わせて調整します。
+Copy the required detection files from `pi/` — including `start_safestep.sh`, `safestep_run.py`, and the YOLO model — into `$HOME/SafeStepAI`, with `safestep_run.py` directly in that directory. Set `DASHBOARD_HOST` in the startup script to the dashboard's address. Confirm camera and speaker access, configure the API key, and calibrate the line settings for the camera view.
 
-> 初回はテストデータと管理された環境で確認してください。HTTP のダッシュボードをインターネットへ直接公開しないでください。
+The script prompts for an API key on first interactive launch and can save it under `$HOME/.config/safestep/`. A device token is optional; without it, detection and event delivery still run, but remote device monitoring and settings are disabled.
 
-## 設計資料・開発文書
+<a name="usage"></a>
 
-- [要求仕様書](docs/requirements-specification.md)
-- [データベース設計書](docs/database-design.md)
-- [プロジェクト計画書](docs/project-plan.md)
-- [現行実装のシステム構成図（PlantUML）](docs/class_diagram.puml)
-- [ダッシュボード構築・運用手順](host/README.md)
-- [開発ルール](CONTRIBUTING.md)
+## Usage
 
-PlantUML は現行のスクリプト/API構成を示すモジュール構成図です。以前のクラス設計図とは異なります。
+| Step | Command or action |
+| :--- | :--- |
+| Start dashboard | `cd host && docker compose up -d` |
+| Inspect dashboard | `docker compose ps` and `docker compose logs` |
+| Start detection | `cd $HOME/SafeStepAI && ./start_safestep.sh` |
+| Sign in | Use the username and password configured for the web service |
 
-## 評価計画と限界
+- The default script starts the audio player, optionally starts the device agent, then launches the AI container.
+- Detection runs only from **12:45 to 13:15 Japan time** by default. Outside this window the process waits without using the camera.
+- The initial detection settings in `safestep_run.py` are `LINE_Y=240`, `MARGIN=20`, `NORMAL_DIRECTION="DOWN"`, `REVERSE_WINDOW_SEC=30`, and `REVERSE_THRESHOLD=1`.
 
-性能を報告する際は、目標値と実測値を分け、試験条件と試行数を併記してください。少なくとも次を記録することを推奨します。
+These are provisional values, not performance guarantees. The detection image is pinned to a tested digest; set `SAFESTEP_IMAGE` before startup only when intentionally using another image.
 
-- 正方向・逆方向それぞれの試行数、正検知、見逃し、誤検知
-- ライン通過からアラーム開始まで、および API 登録までの遅延
-- カメラ機種・解像度・設置位置、照明、混雑、遮蔽、歩行速度
-- ネットワーク切断、再起動、長時間稼働時の挙動
+<a name="project-structure"></a>
 
-画角、仮想ライン、照明、遮蔽、トラッキングの安定性により結果は変わります。誤検知・見逃しの可能性があるため、安全設備や人員の代替にはなりません。
+## Project Structure
 
-## プライバシー・運用上の注意
+```text
+.
+├── docs/                         # Requirements, database design, diagrams
+├── host/
+│   ├── compose.yaml
+│   ├── Dockerfile
+│   └── host/                     # PHP application and APIs
+├── pi/                           # Detection, audio, event-client scripts
+├── LICENSE
+├── THIRD_PARTY_LICENSES.md
+├── README.md                     # English README
+└── README.ja.md                  # Japanese README
+```
 
-- イベント API が受け取るのはイベントメタデータであり、カメラ映像ではありません。設置前に施設のルールとプライバシー要件を確認してください。
-- 顔認識や個人特定を目的とするシステムではありません。追跡 ID はイベント処理・集計に使用されます。
-- `.env`、API キー、DB パスワード、ログイン情報を共有・コミットしないでください。
-- 現行 Compose は HTTP で公開します。LAN 内または VPN 経由で利用し、インターネットへ直接公開しないでください。
-- DB を定期バックアップし、復元可能であることを確認してください。`docker compose down -v` は DB ボリュームを削除します。
+<a name="configuration"></a>
 
-## チームメンバー
+## Configuration
 
-- [TatsuyaTakigawa](https://github.com/TatsuyaTakigawa)
-- [Ryo7018](https://github.com/Ryo7018)
-- [kousukesaburi](https://github.com/kousukesaburi)
-- [mukai-bot](https://github.com/mukai-bot)
+| Location | Setting | Purpose |
+| :--- | :--- | :--- |
+| `host/.env` | `WEB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_ROOT_PASSWORD` | Web port and database connection/initialization. |
+| `host/.env` | `APP_USERNAME`, `APP_PASSWORD_HASH`, `API_KEY` | Dashboard login and event API authentication. Use a password hash, not a plaintext password. |
+| `host/private/config.php` | PHP configuration loaded from environment | Mounted read-only outside the web document root. See the host deployment guide. |
+| `pi/start_safestep.sh` | `DASHBOARD_HOST`, `SAFESTEP_DEVICE` | Dashboard address and detection-device name; the script defaults the device name to `pi-01`. |
+| Detection environment | `SAFESTEP_API_KEY`, optional `SAFESTEP_DEVICE_TOKEN` | Event API key and optional device-management token. The startup script can prompt for and save these locally. |
+| Detection environment | `SAFESTEP_AUDIO_DEVICE`, `SAFESTEP_IMAGE` | Override the `aplay` output device or the pinned AI image. |
+| `pi/safestep_run.py` | `LINE_Y`, `MARGIN`, `NORMAL_DIRECTION`, active-time constants | Calibrate line crossing and the detection window in the source. |
+| `pi/safestep_client.py` | `SAFESTEP_UTC_OFFSET`, `SAFESTEP_QUEUE_MAX`, retry settings | Event timestamp offset and local queue behavior. Defaults include UTC+9, 5,000 queued events, and 5–60 second retry intervals. |
 
-## 参考・ライセンス
+See [`host/README.md`](host/README.md) for exact server setup and [`pi/start_safestep.sh`](pi/start_safestep.sh) for detection startup behavior. Keep API keys, database passwords, login credentials, and `.env` files private.
 
-- ライセンス：[MIT License](LICENSE)
+<a name="evaluation-and-limitations"></a>
+
+## Evaluation and Limitations
+
+No verified accuracy, FPS, latency, or long-term reliability measurements are published in this repository. Before reporting results, record the test conditions and trial counts, including camera placement, resolution, lighting, crowding, occlusion, and walking speed.
+
+- Detection retries after a camera/session failure every 5–60 seconds while the active window is open.
+- The event queue retries delivery from 5 to 60 seconds and survives process restarts. It holds up to 5,000 events; when full, it drops the oldest entries.
+- Events rejected as malformed by the API (HTTP 400/422) are dropped. Other failures are retried.
+- Events have no unique ID, so a response lost after successful storage can result in a duplicate. Device failure or storage corruption can lose queued events.
+- The audio player coalesces triggers during playback. A failed `aplay` process is reported in `alarm_player.log`.
+- The default speaker device and virtual-line values are installation-specific and must be checked on the actual device.
+
+<a name="privacy-and-operations"></a>
+
+## Privacy and Operations
+
+- The event API receives event metadata only; it does not receive camera frames. Check facility policies and privacy requirements before deployment.
+- Track IDs are temporary tracking values, not names or personal identity records. The project is not intended for face recognition.
+- The dashboard is served over HTTP. Keep it on a trusted LAN or VPN; do not expose it directly to the public internet.
+- Dashboard login is locked for 15 minutes after five consecutive failures from the same client IP. See [`host/README.md`](host/README.md) for lockout behavior and recovery.
+- Back up the database regularly and verify restoration. `docker compose down -v` deletes the database volume.
+- The prototype does not replace safety equipment, signage, or staff supervision.
+
+<a name="license-and-third-party-licenses"></a>
+
+## License and Third-Party Licenses
+
+SafeStep AI is licensed under the [MIT License](LICENSE). Third-party software, container, and model license information is maintained in [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md). That inventory distinguishes the Ultralytics library license from the model metadata's AGPL-3.0 declaration and records items that remain unverified. It is not a legal compliance determination.
+
+<a name="credits-and-project-documents"></a>
+
+## Credits and Project Documents
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <b>Project documents</b>
+      <ul>
+        <li><a href="docs/requirements-specification.md">Software requirements specification</a></li>
+        <li><a href="docs/database-design.md">Database design</a></li>
+        <li><a href="docs/project-plan.md">Project plan</a></li>
+        <li><a href="docs/class_diagram.puml">Current implementation diagram (PlantUML)</a></li>
+        <li><a href="docs/class_diagram.png">Architecture diagram (PNG)</a></li>
+        <li><a href="host/README.md">Dashboard deployment and operation guide</a></li>
+        <li><a href="THIRD_PARTY_LICENSES.md">Third-party license inventory</a></li>
+      </ul>
+    </td>
+    <td width="50%" valign="top">
+      <b>Team</b>
+      <ul>
+        <li>TatsuyaTakigawa</li>
+        <li><a href="https://github.com/Ryo7018">Ryo7018</a></li>
+        <li><a href="https://github.com/kousukesaburi">kousukesaburi</a></li>
+        <li><a href="https://github.com/mukai-bot">mukai-bot</a></li>
+      </ul>
+    </td>
+  </tr>
+</table>
+
+The PlantUML file describes the current script/API layout. It is not the earlier conceptual class diagram.
