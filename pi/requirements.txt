@@ -1,0 +1,9 @@
+# Versions observed in the AI containers on pi-1 and pi-2, not on the Pi hosts.
+# This inventory is not a complete lockfile for recreating the container.
+ultralytics==8.4.203
+opencv-python-headless==5.0.0.93
+numpy==2.3.5
+torch==2.15.0+cpu
+
+# Required by the NCNN model backend; pi-2 uses a locally built derived image.
+ncnn==1.0.20261020
