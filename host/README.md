@@ -1,4 +1,8 @@
-# SafeStep AI - Docker Compose deployment
+# SafeStep AI ダッシュボード構築・運用ガイド
+
+このガイドでは、`host/`ディレクトリのDocker Compose構成でWebアプリケーションとMariaDBを起動・運用する手順を説明します。検知端末のセットアップは[ルートREADME](../README.md)を参照してください。
+
+コマンド例は、特に記載がない限り`host/`ディレクトリで実行します。
 
 ## 構成
 
@@ -173,3 +177,9 @@ docker compose exec -T db sh -c 'exec mariadb-dump -u"$MARIADB_USER" -p"$MARIADB
 - `restart: unless-stopped` はプロセス停止時の再起動設定であり、電源・ストレージ故障やDBバックアップの代替にはなりません。
 - イメージタグはメジャー・マイナーバージョンを固定していますが、長期運用では定期的にセキュリティ更新とバックアップ検証を行ってください。
 - 実機でのビルド・負荷・長期稼働テストは、この作成環境では実施していません。初回は必ずテストデータで動作確認してください。
+
+## 関連資料
+
+- [SafeStep AI README](../README.md)
+- [データベース設計](../docs/database-design.md)
+- [第三者ソフトウェアのライセンス情報](../THIRD_PARTY_LICENSES.md)
