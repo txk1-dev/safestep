@@ -35,7 +35,7 @@
 <a name="screenshots-and-demo"></a>
 
 <details>
-<summary><strong>Screenshots / Demo — opening this section will show project media when available</strong></summary>
+<summary><strong>Demo — a project demo video will be added here later</strong></summary>
 
 No application screenshots or demo recordings are currently included in this repository.
 
