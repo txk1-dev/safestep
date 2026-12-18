@@ -18,10 +18,10 @@
 | 音声 | ホスト上のPythonプレイヤー、`aplay`、[`alert.wav`](../pi/warning_audio/alert.wav)（[`alarm_player.py`](../pi/alarm_player.py)） |
 | イベント連携 | APIキー付きHTTP POST。送信項目は端末名、発生時刻、追跡ID、方向、逆走フラグ（[`safestep_client.py`](../pi/safestep_client.py)） |
 | ダッシュボード | PHP 8.3 + Apache。ログイン、イベント表示、端末別集計、直近24時間の分析（[`index.php`](../host/host/index.php)、[`analytics.php`](../host/host/api/analytics.php)） |
-| データベース | MariaDB 11.4、単一の`events`テーブル。Composeボリュームに永続化（[`001-create-events.sql`](../host/database/init/001-create-events.sql)） |
+| データベース | MariaDB 11.4。イベントの`events`に加え、端末管理・設定・状態用のテーブルを使用。Composeボリュームに永続化（[`database/init/`](../host/database/init/)） |
 | 配備 | ダッシュボードとDBは[`compose.yaml`](../host/compose.yaml)。検知端末は[`start_safestep.sh`](../pi/start_safestep.sh)から実行 |
 
-個別の検知端末とダッシュボード端末を分離して配置できます。現行コードにはクラウド連携、CSV/SQLite保存、日次統計テーブル、Cronによる運転時間制御、複数階段の稼働監視は実装済み機能として含めません。
+個別の検知端末とダッシュボード端末を分離して配置できます。現行コードにはクラウド連携、CSV/SQLite保存、日次統計テーブル、Cronによる運転時間制御、複数階段の稼働監視は実装済み機能として含めません。端末の登録・設定・heartbeatによる状態表示は実装されています。
 
 ## 3. 対象範囲
 
@@ -41,14 +41,14 @@
 - 音声以外の物理的な安全制御
 - 定時起動・停止機能の実装保証
 - イベント配信の完全保証（端末側の送信キューによる再送は実装済みですが、端末故障・キュー上限超過・応答喪失による二重登録は保証対象外）
-- 複数階段・複数端末の死活監視
+- 複数階段の稼働監視
 - 実測済みの精度、FPS、遅延などの性能保証
 
 ## 4. 成果物
 
-- 検知端末用スクリプト：[ `pi/` ](../pi/)
-- ダッシュボード/APIとDB初期化ファイル：[ `host/` ](../host/)
-- システム概要・運用手順：[`README.md`](../README.md)、[`README.en.md`](../README.en.md)、[`host/README.md`](../host/README.md)
+- 検知端末用スクリプト：[`pi/`](../pi/)
+- ダッシュボード/APIとDB初期化ファイル：[`host/`](../host/)
+- システム概要・運用手順：[`README.md`](../README.md)、[`README.ja.md`](../README.ja.md)、[`host/README.md`](../host/README.md)
 - 要求・設計文書：[`requirements-specification.md`](requirements-specification.md)、[`database-design.md`](database-design.md)
 - 設計資料：[`class_diagram.puml`](class_diagram.puml)、[`class_diagram.png`](class_diagram.png)
 - 試験記録・卒業制作発表資料：実施後に作成・保管（現時点での完了を前提としない）
@@ -96,7 +96,7 @@
 - [要求仕様書](requirements-specification.md)
 - [データベース設計書](database-design.md)
 - [README（日本語）](../README.md)
-- [README（英語）](../README.en.md)
+- [README（英語）](../README.md)
 - [ダッシュボード運用手順](../host/README.md)
 - [システム構成図（PlantUML）](class_diagram.puml)
 - [システム構成図（PNG）](class_diagram.png)
