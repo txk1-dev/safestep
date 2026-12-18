@@ -48,7 +48,7 @@ SafeStep AIは、カメラ映像を端末上で処理して人物の通過方向
 | FR-09 | 管理者ログインとダッシュボードを提供する | 実装済み。ログインセッションで画面・分析APIを保護（[`auth.php`](../host/host/auth.php)）。同一IPから5回続けてログインに失敗すると15分間ロック（[`login.php`](../host/host/login.php)） |
 | FR-10 | イベント集計を表示する | 実装済み。全体・端末別の集計、最新50件、直近24時間の時間別集計（[`index.php`](../host/host/index.php)、[`analytics.php`](../host/host/api/analytics.php)） |
 | FR-11 | 定時起動・停止を行う | 本リポジトリの確認対象コードでは保証されない。OSのスケジューラ等を用いる場合は別途設定・検証する |
-| FR-12 | イベントとは別に警告ログ・日次統計テーブルを保存する | 未実装。現行DBには`events`テーブルのみがあり、集計はクエリ時に行う |
+| FR-12 | イベントとは別に警告ログ・日次統計テーブルを保存する | 未実装。現行DBには端末管理等のテーブルはありますが、警告ログ・日次統計専用テーブルはありません。集計はクエリ時に行います |
 
 ## 4. 検知・警告仕様
 
@@ -70,7 +70,7 @@ SafeStep AIは、カメラ映像を端末上で処理して人物の通過方向
 
 ## 5. イベントAPI仕様
 
-- エンドポイント：`POST /api/event.php`（実装：[ `event.php`](../host/host/api/event.php)）
+- エンドポイント：`POST /api/event.php`（実装：[`event.php`](../host/host/api/event.php)）
 - 認証：`X-API-Key`ヘッダー
 - Content-Type：`application/json`
 - 成功：HTTP 201、`{"ok":true}`
@@ -133,7 +133,7 @@ SafeStep AIは、カメラ映像を端末上で処理して人物の通過方向
 - [データベース設計書](database-design.md)
 - [プロジェクト計画書](project-plan.md)
 - [日本語README](../README.md)
-- [英語README](../README.en.md)
+- [英語README](../README.md)
 - [ダッシュボード構築・運用手順](../host/README.md)
 - [システム構成図（PlantUML）](class_diagram.puml)
 - [システム構成図（PNG）](class_diagram.png)
