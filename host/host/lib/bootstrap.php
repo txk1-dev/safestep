@@ -52,6 +52,16 @@ function offline_after_sec(array $config): int
     return is_int($v) && $v >= 10 && $v <= 3600 ? $v : DEFAULT_OFFLINE_AFTER_SEC;
 }
 
+// The admin screen warns when a device's clock differs from the server's by more than this many
+// seconds (default 60). Override with 'clock_warn_sec' in config.php.
+const DEFAULT_CLOCK_WARN_SEC = 60;
+
+function clock_warn_sec(array $config): int
+{
+    $v = $config['clock_warn_sec'] ?? DEFAULT_CLOCK_WARN_SEC;
+    return is_int($v) && $v >= 5 && $v <= 86400 ? $v : DEFAULT_CLOCK_WARN_SEC;
+}
+
 // Read a small JSON request body (max 4096 bytes). Returns an array or sends 400.
 function read_json_body(): array
 {

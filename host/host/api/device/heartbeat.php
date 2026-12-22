@@ -56,31 +56,62 @@ try {
         json_out(400, ['ok' => false, 'error' => 'invalid agent_version']);
     }
 
+    // Optional: the device's own clock (Unix seconds). Anything unusable is treated as "unknown"
+    // rather than rejected, so a faulty clock can never stop the heartbeat itself.
+    $device_epoch = $data['device_epoch'] ?? null;
+    if (!is_int($device_epoch) || $device_epoch < 946684800 || $device_epoch > 4102444800) {
+        $device_epoch = null;
+    }
+
     // A valid token for another device must not be able to speak for this one.
     if (!hash_equals((string)$owner, $device)) {
         json_out(403, ['ok' => false, 'error' => 'forbidden']);
     }
 
-    // last_seen_at uses the DB clock, never the device clock.
-    $pdo->prepare(
-        'INSERT INTO device_status
-            (device_name, last_seen_at, detection_running, player_running,
-             applied_announce, applied_version, agent_version)
-         VALUES (:n, NOW(), :d, :p, :a, :v, :g)
-         ON DUPLICATE KEY UPDATE
-            last_seen_at = NOW(), detection_running = VALUES(detection_running),
-            player_running = VALUES(player_running),
-            applied_announce = VALUES(applied_announce),
-            applied_version = VALUES(applied_version),
-            agent_version = VALUES(agent_version)'
-    )->execute([
+    // last_seen_at uses the DB clock, never the device clock. The device clock is only stored as
+    // information (device_time) and as its difference to the DB clock (clock_offset_sec).
+    $params = [
         ':n' => $device,
         ':d' => $data['detection_running'] ? 1 : 0,
         ':p' => $data['player_running'] ? 1 : 0,
         ':a' => $data['applied_announce'] ? 1 : 0,
         ':v' => $applied_version,
         ':g' => $agent_version,
-    ]);
+    ];
+    try {
+        $pdo->prepare(
+            'INSERT INTO device_status
+                (device_name, last_seen_at, detection_running, player_running,
+                 applied_announce, applied_version, agent_version, device_time, clock_offset_sec)
+             VALUES (:n, NOW(), :d, :p, :a, :v, :g, FROM_UNIXTIME(:e1), :e2 - UNIX_TIMESTAMP())
+             ON DUPLICATE KEY UPDATE
+                last_seen_at = NOW(), detection_running = VALUES(detection_running),
+                player_running = VALUES(player_running),
+                applied_announce = VALUES(applied_announce),
+                applied_version = VALUES(applied_version),
+                agent_version = VALUES(agent_version),
+                device_time = VALUES(device_time),
+                clock_offset_sec = VALUES(clock_offset_sec)'
+        )->execute($params + [':e1' => $device_epoch, ':e2' => $device_epoch]);
+    } catch (PDOException $e) {
+        // 1054 = unknown column: 003-device-clock-skew.sql has not been applied yet. Keep the
+        // heartbeat working exactly as before until it is.
+        if (($e->errorInfo[1] ?? 0) !== 1054) {
+            throw $e;
+        }
+        $pdo->prepare(
+            'INSERT INTO device_status
+                (device_name, last_seen_at, detection_running, player_running,
+                 applied_announce, applied_version, agent_version)
+             VALUES (:n, NOW(), :d, :p, :a, :v, :g)
+             ON DUPLICATE KEY UPDATE
+                last_seen_at = NOW(), detection_running = VALUES(detection_running),
+                player_running = VALUES(player_running),
+                applied_announce = VALUES(applied_announce),
+                applied_version = VALUES(applied_version),
+                agent_version = VALUES(agent_version)'
+        )->execute($params);
+    }
 
     // Make sure a settings row exists (defaults: announce ON, version 1).
     $pdo->prepare('INSERT IGNORE INTO device_settings (device_name) VALUES (:n)')

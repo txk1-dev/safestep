@@ -227,7 +227,7 @@ No verified accuracy, FPS, latency, or long-term reliability measurements are pu
 - Trigger local audio for wrong-way crossings.
 - Queue event metadata and retry delivery.
 - Review event counts, reverse rates, recent events, and hourly summaries.
-- Optionally register devices, check heartbeat, and change voice settings.
+- Optionally register devices, check heartbeat and clock drift, and change voice settings.
 - Review usage reports by device, time, and date range.
 
 ## Project documents

@@ -94,6 +94,19 @@ docker compose exec -T db sh -c 'exec mariadb -u"$MARIADB_USER" -p"$MARIADB_PASS
 
 インポート後、`events` の列・インデックス・文字コードが元環境と一致することを確認してください。元DBをフルダンプから復元した場合、`001-create-events.sql` を戻す必要はありません。ただし、ダンプが端末管理機能（`devices` など）の追加前のものである場合は、次の「既存DBへの端末管理テーブルの追加」を実施してください。
 
+## 既存DBへの時計ずれ監視用の列の追加（003）
+
+端末の時計のずれを管理画面に表示する機能（N-13）には、`device_status` に列が2つ必要です（`device_time`、`clock_offset_sec`）。新規構築では自動的に作られますが、**既存のDBには手動で1回実行してください**。列を追加するだけで、何度実行しても安全です。先にバックアップを取得してください。
+
+```bash
+docker compose exec -T db sh -c 'exec mariadb -u"$MARIADB_USER" -p"$MARIADB_PASSWORD" "$MARIADB_DATABASE"' < database/init/003-device-clock-skew.sql
+docker compose exec -T db sh -c 'exec mariadb -u"$MARIADB_USER" -p"$MARIADB_PASSWORD" "$MARIADB_DATABASE" -e "SHOW COLUMNS FROM device_status;"'
+```
+
+2つ目のコマンドで、`device_time` と `clock_offset_sec` が表示されれば完了です。実行する前にWebコンテナを更新しても、heartbeat と管理画面は従来どおり動作します（この列の値が空欄になるだけです）。
+
+管理画面の「端末の時計のずれ」は、端末が15秒ごとに送る自分の時刻と、サーバーの時刻との差です（`+` は端末が進んでいる、`−` は遅れている）。**±60秒を超えると、オンラインの端末に警告**を表示します。しきい値を変える場合は、`private/config.php` の返す配列に `'clock_warn_sec' => 120,` のように秒数（5〜86400）を追加してください。端末側の表示は、検知端末の `safestep_agent.py`（バージョン 1.1 以降）の更新後に出ます。
+
 ## 既存DBへの端末管理テーブルの追加（002）
 
 `database/init/` のSQLは、DBボリュームが**空の初回起動時にしか**実行されません。端末管理・heartbeat・レポート機能の追加前から使っているDBでは、`devices`、`device_settings`、`device_status` が存在せず、`/admin.php` と `/api/device/heartbeat.php` などがエラー（HTTP 500）になります。次のコマンドで手動適用してください（`CREATE TABLE IF NOT EXISTS` のため繰り返し実行しても安全で、`events` には触れません）。先にバックアップを取得してください。
@@ -136,7 +149,14 @@ tail -n 100 logs/apache/error.log
 tail -n 100 logs/apache/access.log
 ```
 
-このComposeは `/var/log/apache2` を `./logs/apache` にマウントしているため、Apache・PHPのログ（PHPの `error_log()` を含む）はホスト側の `logs/apache/` に出力されます。この場合、`docker compose logs web` にはApache・PHPのログが表示されないことがあります。ログのローテーションは設定されていないため、長期運用ではファイルサイズを定期的に確認してください。
+このComposeは `/var/log/apache2` を `./logs/apache` にマウントしているため、Apache・PHPのログ（PHPの `error_log()` を含む）はホスト側の `logs/apache/` に出力されます。この場合、`docker compose logs web` にはApache・PHPのログが表示されないことがあります。ログは Apache の `rotatelogs` で自動的にローテーションされます（`access.log` と `error.log` のそれぞれが、1ファイル10MBで、最大5ファイル：`access.log`、`access.log.1`〜`access.log.4`）。最も古いものから上書きされるため、ログ全体のサイズは合計で約100MB以内に収まります。サイズや世代数を変える場合は、`Dockerfile` の `rotatelogs -n 5 ... 10M` を編集して、`docker compose up -d --build` で再ビルドしてください。再ビルド後は、次のコマンドで動作を確認できます（`rotatelogs` が2つ表示されれば正常です）。
+
+```bash
+docker compose top web | grep rotatelogs
+ls -l logs/apache/
+```
+
+再ビルド前から存在するログファイルは、削除されずに引き続き追記されます。ビルド中に `rotatelogs` の設定の確認に失敗した場合は、ビルドがエラーで止まり、動作中のコンテナは変更されません。
 
 停止・再起動：
 

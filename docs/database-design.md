@@ -109,7 +109,7 @@ CREATE TABLE IF NOT EXISTS events (
 | --- | --- | --- |
 | `devices` | `device_name` | `token_hash`（`CHAR(64)`、一意）、`created_at`。トークン本体は保存せず、SHA-256のみ保存します。 |
 | `device_settings` | `device_name` | `announce_enabled`、`version`（実際に値が変わるたびに増加）、`updated_at`、`updated_by` |
-| `device_status` | `device_name` | `last_seen_at`（`DATETIME`、DBの時計）、`detection_running`、`player_running`、`applied_announce`、`applied_version`、`agent_version` |
+| `device_status` | `device_name` | `last_seen_at`（`DATETIME`、DBの時計）、`detection_running`、`player_running`、`applied_announce`、`applied_version`、`agent_version`、`device_time`（`DATETIME`、端末の時計）、`clock_offset_sec`（`INT`、端末の時計−サーバーの時計、秒） |
 
 - 端末は[`heartbeat.php`](../host/host/api/device/heartbeat.php)へ`X-Device-Token`ヘッダー付きで状態を送り、サーバー側の設定値を受け取ります。設定の正はサーバーです。
 - 管理画面のAPIは`host/host/api/admin/`（`devices.php`、`device_register.php`、`device_settings.php`、`report.php`）です。ログインセッションを要求し、変更系はCSRFトークンも要求します。
@@ -123,6 +123,8 @@ CREATE TABLE IF NOT EXISTS events (
 | `events.occurred_at`（`DATETIME`） | 検知端末が付けた日本時間の文字列 | `safestep_client.py`が`SAFESTEP_UTC_OFFSET`（既定+9）で生成。サーバーは変換せずそのまま保存します。 |
 | `events.received_at`（`TIMESTAMP`） | DBのセッションタイムゾーン | 内部ではUTCで保持され、表示時にセッションTZへ変換されます。 |
 | `device_status.last_seen_at`（`DATETIME`） | DBの`NOW()` | 端末の時計は使いません。オンライン判定も同じDB時計で行います。 |
+| `device_status.device_time`（`DATETIME`） | 端末が報告した時刻（Unix秒）をDBのタイムゾーンで表したもの | 参考表示用です。heartbeat のたびに更新します。 |
+| `device_status.clock_offset_sec`（`INT`） | 端末の時刻 − DBの`UNIX_TIMESTAMP()` | 時計のずれの検知用です。正は端末が進んでいる状態です。絶対値が60秒（`clock_warn_sec`）を超え、かつ端末がオンラインのとき、管理画面が警告します。 |
 | 直近24時間の集計（`analytics.php`） | `occurred_at`と`NOW()`の比較 | DBのタイムゾーンが日本時間であることが前提です。 |
 
 - DBコンテナは`compose.yaml`の`TZ: Asia/Tokyo`で日本時間にします。**これが効いていないと、直近24時間の集計が9時間ずれます。** 起動後に次のコマンドで確認してください。
@@ -133,7 +135,8 @@ docker compose exec -T db sh -c 'exec mariadb -u"$MARIADB_USER" -p"$MARIADB_PASS
 
 - WebコンテナにもTZ（`TZ`環境変数と`date.timezone=Asia/Tokyo`）を設定しています。PHPが日時を生成して保存する箇所はなく、主な影響はApache/PHPログの時刻表記です。
 - 検知コンテナの稼働時間帯判定はコンテナのローカル時刻で行うため、`start_safestep.sh`が`TZ=Asia/Tokyo`を渡します。
-- 端末の時計がずれていると`occurred_at`もずれます。検知端末ではNTPなどで時刻同期を維持してください。
+- 端末の時計がずれていると`occurred_at`もずれます。検知端末ではNTPなどで時刻同期を維持してください。ずれは、管理画面の「端末の時計のずれ」で確認できます（イベントの日時が範囲外でも、拒否はせず記録します）。
+- `003-device-clock-skew.sql`は、既存のDBには手動で1回適用します（手順は[`host/README.md`](../host/README.md)）。適用前でも、heartbeat と管理画面は従来どおり動作します。
 
 ## 10. 参照実装
 

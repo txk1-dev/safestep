@@ -18,7 +18,7 @@ import time
 import urllib.error
 import urllib.request
 
-AGENT_VERSION = "1.0"
+AGENT_VERSION = "1.1"
 INTERVAL_SEC = int(os.environ.get("SAFESTEP_AGENT_INTERVAL", "15"))
 TIMEOUT_SEC = 5
 
@@ -80,6 +80,8 @@ def send_heartbeat(url, announce, version):
         "applied_announce": announce,
         "applied_version": version,
         "agent_version": AGENT_VERSION,
+        # The device's own clock, so the dashboard can show (and warn about) clock drift.
+        "device_epoch": int(time.time()),
     }
     req = urllib.request.Request(
         url,

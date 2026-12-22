@@ -60,6 +60,32 @@
         return el('span', 'flag ' + (value ? 'on' : 'off'), value ? onText : offText);
     };
 
+    // Clock drift = device clock minus server clock, as reported by the device's last heartbeat.
+    const fmtDur = (s) => {
+        const a = Math.abs(s);
+        if (a < 60) return `${a}秒`;
+        if (a < 3600) return `${Math.floor(a / 60)}分${a % 60}秒`;
+        return `${Math.floor(a / 3600)}時間${Math.floor((a % 3600) / 60)}分`;
+    };
+
+    function clockValue(d) {
+        const off = d.clock_offset_sec;
+        if (off === null || off === undefined) return el('span', 'flag unknown', '—');
+        const sign = off > 0 ? '+' : off < 0 ? '−' : '±';
+        const text = `${sign}${fmtDur(off)}`;
+        const dir = off > 0 ? '（端末が進んでいます）' : off < 0 ? '（端末が遅れています）' : '';
+        let n;
+        if (d.state !== 'online') {
+            n = el('span', 'flag unknown', `${text}（最終通信時点）`);   // an offline value is old news
+        } else if (d.clock_warn) {
+            n = el('span', 'flag off', `⚠ ${text}${dir} 時計を確認してください`);
+        } else {
+            n = el('span', 'flag on', `${text}${dir}`);
+        }
+        if (d.device_time) n.title = `端末の時刻: ${d.device_time}`;
+        return n;
+    }
+
     function card(d) {
         const [stateClass, stateText] = STATE[d.state] || STATE.never;
         const c = el('article', 'device-card ' + stateClass);
@@ -78,6 +104,7 @@
         dl.appendChild(row('音声再生プログラム', flag(d.player_running, '実行中', '停止')));
         const seen = d.last_seen_at ? `${d.last_seen_at}（${ago(d.seconds_since)}）` : '通信なし';
         dl.appendChild(row('最終通信', el('span', null, seen)));
+        dl.appendChild(row('端末の時計のずれ', clockValue(d)));
         dl.appendChild(row('最後のイベント', el('span', null, d.last_event_at || 'なし')));
         c.appendChild(dl);
 
